@@ -1,0 +1,211 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+/// สถานะของงานขนส่ง
+enum ShipmentStatus {
+  PENDING // รอยืนยัน
+  CONFIRMED // ยืนยันแล้ว
+  IN_TRANSIT // กำลังขนส่ง
+  DELIVERED // ส่งสำเร็จ
+  CANCELLED // ยกเลิก
+}
+
+/// สถานะของจุดแวะส่งสินค้า (Drop)
+enum DropStatus {
+  PENDING // รอดำเนินการ
+  ARRIVED // รถถึงแล้ว
+  COMPLETED // ส่งของเสร็จแล้ว
+  SKIPPED // ข้ามจุดนี้
+}
+
+/// สถานะของคนขับ
+enum DriverStatus {
+  AVAILABLE // พร้อมรับงาน
+  ON_DUTY // กำลังปฏิบัติงาน
+  OFF_DUTY // หยุดงาน
+  INACTIVE // ไม่ได้ใช้งาน
+}
+
+/// สถานะของยานพาหนะ
+enum VehicleStatus {
+  AVAILABLE // พร้อมใช้งาน
+  IN_USE // กำลังใช้งาน
+  MAINTENANCE // อยู่ระหว่างซ่อมบำรุง
+  INACTIVE // ไม่ได้ใช้งาน
+}
+
+/// ประเภทของยานพาหนะ
+enum VehicleType {
+  TRUCK // รถบรรทุก
+  VAN // รถตู้
+  MOTORCYCLE // รถมอเตอร์ไซค์
+  CAR // รถยนต์
+  OTHER // อื่น ๆ
+}
+
+/// ประเภทของค่าใช้จ่าย
+enum CostType {
+  FUEL // ค่าน้ำมัน
+  TOLL // ค่าทางด่วน
+  LABOR // ค่าแรง
+  MAINTENANCE // ค่าซ่อมบำรุง
+  OTHER // อื่น ๆ
+}
+
+// ─────────────────────────────────────────────
+// MODELS
+// ─────────────────────────────────────────────
+
+/// ข้อมูลลูกค้าที่สั่งงานขนส่ง
+model Customer {
+  id        String   @id @default(cuid())
+  name      String /// ชื่อลูกค้า
+  email     String   @unique /// อีเมลลูกค้า (unique)
+  phone     String? /// เบอร์โทรศัพท์
+  address   String? /// ที่อยู่
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // ลูกค้าหนึ่งรายสามารถมีได้หลายงานขนส่ง
+  shipments Shipment[]
+}
+
+/// ข้อมูลสถานที่ (ต้นทาง, ปลายทาง, หรือจุดแวะ)
+model Location {
+  id        String   @id @default(cuid())
+  name      String /// ชื่อสถานที่
+  address   String /// ที่อยู่
+  lat       Float? /// ละติจูด (GPS)
+  lng       Float? /// ลองจิจูด (GPS)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // สถานที่นี้ถูกใช้เป็นต้นทางของงานขนส่ง
+  originShipments      Shipment[] @relation("OriginLocation")
+  // สถานที่นี้ถูกใช้เป็นปลายทางของงานขนส่ง
+  destinationShipments Shipment[] @relation("DestinationLocation")
+  // จุดแวะที่ตั้งอยู่ในสถานที่นี้
+  drops                Drop[]
+}
+
+/// ข้อมูลคนขับรถ
+model Driver {
+  id        String       @id @default(cuid())
+  name      String /// ชื่อคนขับ
+  license   String       @unique /// เลขใบขับขี่ (unique)
+  phone     String /// เบอร์โทรศัพท์
+  email     String?      @unique /// อีเมล (unique)
+  status    DriverStatus @default(AVAILABLE) /// สถานะปัจจุบัน
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  // คนขับหนึ่งคนสามารถขับรถได้หลายคัน (many-to-one per assignment)
+  vehicles  Vehicle[]
+  // งานขนส่งที่คนขับรับผิดชอบ
+  shipments Shipment[]
+}
+
+/// ข้อมูลยานพาหนะ
+model Vehicle {
+  id          String        @id @default(cuid())
+  plateNumber String        @unique /// ทะเบียนรถ (unique)
+  type        VehicleType /// ประเภทรถ
+  brand       String? /// ยี่ห้อรถ
+  model       String? /// รุ่นรถ
+  capacity    Float? /// น้ำหนักบรรทุกสูงสุด (กิโลกรัม)
+  status      VehicleStatus @default(AVAILABLE) /// สถานะปัจจุบัน
+  driverId    String? /// คนขับที่รับผิดชอบรถคันนี้
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // รถมีคนขับประจำ (optional)
+  driver    Driver?    @relation(fields: [driverId], references: [id])
+  // งานขนส่งที่ใช้รถคันนี้
+  shipments Shipment[]
+}
+
+/// งานขนส่งหลัก — เชื่อมโยงลูกค้า, คนขับ, รถ, ต้นทาง, และปลายทาง
+model Shipment {
+  id             String         @id @default(cuid())
+  shipmentNumber String         @unique /// เลขที่งานขนส่ง (unique)
+  status         ShipmentStatus @default(PENDING) /// สถานะงาน
+  scheduledAt    DateTime? /// วันเวลาที่กำหนดส่ง
+  shippedAt      DateTime? /// วันเวลาที่เริ่มส่งจริง
+  deliveredAt    DateTime? /// วันเวลาที่ส่งถึงจริง
+  notes          String? /// หมายเหตุ
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // ลูกค้าที่สั่งงานนี้
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  // คนขับที่รับผิดชอบงานนี้ (optional — อาจยังไม่ได้มอบหมาย)
+  driverId String?
+  driver   Driver? @relation(fields: [driverId], references: [id])
+
+  // รถที่ใช้ในงานนี้ (optional — อาจยังไม่ได้มอบหมาย)
+  vehicleId String?
+  vehicle   Vehicle? @relation(fields: [vehicleId], references: [id])
+
+  // ต้นทางของงานขนส่ง
+  originLocationId String
+  originLocation   Location @relation("OriginLocation", fields: [originLocationId], references: [id])
+
+  // ปลายทางของงานขนส่ง
+  destinationLocationId String
+  destinationLocation   Location @relation("DestinationLocation", fields: [destinationLocationId], references: [id])
+
+  // จุดแวะส่งสินค้าระหว่างทาง
+  drops Drop[]
+  // ค่าใช้จ่ายที่เกิดขึ้นในงานนี้
+  costs Cost[]
+}
+
+/// จุดแวะส่งสินค้าในแต่ละงานขนส่ง (อาจมีหลายจุด)
+model Drop {
+  id          String     @id @default(cuid())
+  sequence    Int /// ลำดับการแวะ (1, 2, 3, ...)
+  status      DropStatus @default(PENDING) /// สถานะของจุดแวะนี้
+  arrivedAt   DateTime? /// เวลาที่รถมาถึง
+  completedAt DateTime? /// เวลาที่ส่งของเสร็จ
+  notes       String? /// หมายเหตุพิเศษสำหรับจุดนี้
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // งานขนส่งที่จุดนี้สังกัดอยู่
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id])
+
+  // สถานที่ของจุดแวะนี้
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id])
+}
+
+/// ค่าใช้จ่ายที่เกิดขึ้นในงานขนส่งแต่ละงาน
+model Cost {
+  id          String   @id @default(cuid())
+  type        CostType /// ประเภทค่าใช้จ่าย
+  amount      Float /// จำนวนเงิน
+  currency    String   @default("THB") /// สกุลเงิน (default: บาท)
+  description String? /// รายละเอียดเพิ่มเติม
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // งานขนส่งที่ค่าใช้จ่ายนี้สังกัดอยู่
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id])
+}
