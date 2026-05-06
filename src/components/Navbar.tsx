@@ -5,7 +5,7 @@ import { useTheme } from "@/components/ThemeProvider";
 
 const routeLabels: Record<string, string> = {
   "/": "แดชบอร์ด",
-  "/shipments": "งานขนส่ง",
+  "/shipment": "งานขนส่งใบงาน",
   "/customers": "ลูกค้า",
   "/drivers": "คนขับ",
   "/vehicles": "ยานพาหนะ",

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 // ─── Types ───────────────────────────────────────────────
 type ShipmentStatus =
@@ -9,6 +11,19 @@ type ShipmentStatus =
   | "IN_TRANSIT"
   | "DELIVERED"
   | "CANCELLED";
+
+type Shipment = {
+  id: string;
+  shipmentNumber: string;
+  customer: string;
+  origin: string;
+  destination: string;
+  driver: string;
+  vehicle: string;
+  status: ShipmentStatus;
+  scheduledAt: string;
+  drops: number;
+};
 
 const statusConfig: Record<
   ShipmentStatus,
@@ -45,8 +60,7 @@ const filterTabs: { label: string; status: ShipmentStatus | "ALL" }[] = [
   { label: "ยกเลิก", status: "CANCELLED" },
 ];
 
-// ─── Mock data ───────────────────────────────────────────
-const shipments: {
+type shipments = {
   id: string;
   shipmentNumber: string;
   customer: string;
@@ -57,107 +71,25 @@ const shipments: {
   status: ShipmentStatus;
   scheduledAt: string;
   drops: number;
-}[] = [
-  {
-    id: "1",
-    shipmentNumber: "SHP-2025-001",
-    customer: "บริษัท ABC Trading จำกัด",
-    origin: "กรุงเทพฯ",
-    destination: "เชียงใหม่",
-    driver: "สมชาย ใจดี",
-    vehicle: "กข-1234 กทม.",
-    status: "IN_TRANSIT",
-    scheduledAt: "21 มี.ค. 2568",
-    drops: 2,
-  },
-  {
-    id: "2",
-    shipmentNumber: "SHP-2025-002",
-    customer: "ห้างสรรพสินค้า XYZ",
-    origin: "นนทบุรี",
-    destination: "ขอนแก่น",
-    driver: "วิชัย พุ่มพวง",
-    vehicle: "คง-5678 นบ.",
-    status: "PENDING",
-    scheduledAt: "22 มี.ค. 2568",
-    drops: 1,
-  },
-  {
-    id: "3",
-    shipmentNumber: "SHP-2025-003",
-    customer: "ร้าน DEF จำกัด",
-    origin: "กรุงเทพฯ",
-    destination: "ระยอง",
-    driver: "ประเสริฐ มาลัย",
-    vehicle: "จท-9012 กทม.",
-    status: "DELIVERED",
-    scheduledAt: "20 มี.ค. 2568",
-    drops: 0,
-  },
-  {
-    id: "4",
-    shipmentNumber: "SHP-2025-004",
-    customer: "บริษัท GHI Logistics",
-    origin: "สมุทรปราการ",
-    destination: "นครราชสีมา",
-    driver: "นพดล สีทอง",
-    vehicle: "ทน-3456 สป.",
-    status: "CONFIRMED",
-    scheduledAt: "22 มี.ค. 2568",
-    drops: 3,
-  },
-  {
-    id: "5",
-    shipmentNumber: "SHP-2025-005",
-    customer: "ห้างทองจำกัด",
-    origin: "กรุงเทพฯ",
-    destination: "ภูเก็ต",
-    driver: "—",
-    vehicle: "—",
-    status: "PENDING",
-    scheduledAt: "23 มี.ค. 2568",
-    drops: 4,
-  },
-  {
-    id: "6",
-    shipmentNumber: "SHP-2025-006",
-    customer: "บริษัท JKL Supply Chain",
-    origin: "เชียงราย",
-    destination: "กรุงเทพฯ",
-    driver: "สมบัติ ขันธ์ทอง",
-    vehicle: "มค-7890 ชร.",
-    status: "CANCELLED",
-    scheduledAt: "19 มี.ค. 2568",
-    drops: 0,
-  },
-  {
-    id: "7",
-    shipmentNumber: "SHP-2025-007",
-    customer: "ห้าง MNO Enterprise",
-    origin: "กรุงเทพฯ",
-    destination: "หาดใหญ่",
-    driver: "กิตติ วงศ์สุวรรณ",
-    vehicle: "ยว-2345 กทม.",
-    status: "IN_TRANSIT",
-    scheduledAt: "21 มี.ค. 2568",
-    drops: 2,
-  },
-  {
-    id: "8",
-    shipmentNumber: "SHP-2025-008",
-    customer: "บริษัท PQR Holdings",
-    origin: "พัทยา",
-    destination: "กรุงเทพฯ",
-    driver: "สุรพงษ์ ทองดี",
-    vehicle: "อจ-6789 ชบ.",
-    status: "DELIVERED",
-    scheduledAt: "18 มี.ค. 2568",
-    drops: 1,
-  },
-];
+};
+
+
+async function fetchShipments(): Promise<shipments[]> {
+  const res = await fetch("/api/shipement", { cache: "no-store" });
+  if (!res.ok) throw new Error("โหลดรายการใบงานไม่สำเร็จ");
+  return res.json() as Promise<shipments[]>;
+}
 
 // ─── Page ────────────────────────────────────────────────
 export default function ShipmentsPage() {
+  const {
+    data: shipments = [],
+    isLoading: loading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({ queryKey: ["shipments"], queryFn: fetchShipments });
+
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
       {/* Header */}
@@ -170,7 +102,10 @@ export default function ShipmentsPage() {
             จัดการงานขนส่งทั้งหมด — {shipments.length} รายการ
           </p>
         </div>
-        <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 active:bg-indigo-800 transition-colors shadow-sm">
+        <Link
+          href="/shipment/new"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 active:bg-indigo-800 transition-colors shadow-sm"
+        >
           <svg
             className="w-4 h-4"
             fill="none"
@@ -185,7 +120,7 @@ export default function ShipmentsPage() {
             />
           </svg>
           สร้างงานใหม่
-        </button>
+        </Link>
       </div>
 
       {/* Filters & Search */}
@@ -195,11 +130,10 @@ export default function ShipmentsPage() {
           {filterTabs.map((tab) => (
             <button
               key={tab.status}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                tab.status === "ALL"
-                  ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-slate-100 shadow-sm"
-                  : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${tab.status === "ALL"
+                ? "bg-white dark:bg-slate-700 text-gray-900 dark:text-slate-100 shadow-sm"
+                : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
+                }`}
             >
               {tab.label}
             </button>
