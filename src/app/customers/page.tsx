@@ -95,7 +95,21 @@ export default function CustomersPage() {
                         </div>
                         <div className="flex flex-col gap-1.5">
                             <label className="text-xs font-medium text-gray-600 dark:text-slate-400">เบอร์โทร</label>
-                            <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} className={inputCls} placeholder="0812345678" />
+                            {/* กรอกเบอร์โทรโดยให้กรอกได้เฉพาะตัวเลข และจำกัดความยาวไม่เกิน 10 หลัก (สำหรับเบอร์โทรศัพท์ในประเทศไทย) */}
+                            <input
+                                value={form.phone}
+                                onChange={e => {
+                                    const onlyNumbers = e.target.value.replace(/\D/g, '')
+                                    const limited = onlyNumbers.slice(0, 10)
+
+                                    setForm(f => ({
+                                        ...f,
+                                        phone: limited
+                                    }))
+                                }}
+                                className={inputCls}
+                                placeholder="0812345678"
+                            />
                         </div>
                         <div className="flex flex-col gap-1.5">
                             <label className="text-xs font-medium text-gray-600 dark:text-slate-400">ที่อยู่</label>
